@@ -7,3 +7,5 @@ compare/results/
 !.env.example
 SETUP.md
 PRICE-CHECK.md
+CLAUDE.md
+.vscode/
