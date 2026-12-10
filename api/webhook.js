@@ -17,7 +17,7 @@ async function handle(request) {
     console.log(formatReports(result.reports) || "(no messages in payload)");
     for (const e of result.echoes ?? []) {
       console.log(`echo (sent by the account itself): from ${e.from} to ${e.to}${e.from === e.to ? " (to itself)" : ""}, ` +
-        `attachments [${e.types.join(", ")}], text ${e.hasText ? "yes" : "no"}, sent by ${e.app ? "the bot" : "hand"}`);
+        `attachments [${e.types.join(", ")}], text ${e.hasText ? "yes" : "no"}`);
     }
     const deps = realDeps();
     waitUntil(
