@@ -96,3 +96,22 @@ test("failures and alerts are picked out for the Events tab; normal lines are no
   assert.equal(classify("resolved 123: found (m, search on, tokens in 600 out 100 think 0)"), null);
   assert.equal(classify('done: {"action":"answered"}'), null);
 });
+
+import { fetchCreator } from "../lib/instagram.js";
+
+test("creator: oEmbed first, then the embed page; says why when both fail", async () => {
+  const urls = [];
+  const fake = (answers) => async (url) => { urls.push(url); const a = answers.shift(); if (a instanceof Error) throw a; return a; };
+  const json = (o) => ({ ok: true, status: 200, json: async () => o });
+  const html = (t) => ({ ok: true, status: 200, text: async () => t });
+  const no = (status) => ({ ok: false, status });
+
+  assert.equal(await fetchCreator("https://www.instagram.com/reel/ABC/", { fetchImpl: fake([json({ author_name: "maker" })]) }), "maker");
+  assert.equal(await fetchCreator("https://www.instagram.com/reel/ABC/?igsh=x", { fetchImpl: fake([no(429), html('<a class="UsernameText" href="#">other.maker</a>')]) }), "other.maker");
+  assert.match(urls.at(-1), /\/p\/ABC\/embed\/captioned\//);
+
+  const logs = [];
+  assert.equal(await fetchCreator("https://www.instagram.com/reel/ABC/", { fetchImpl: fake([no(401), new Error("boom")]), log: (l) => logs.push(l) }), null);
+  assert.match(logs[0], /creator not found for ABC \(oembed: 401, embed: boom\)/);
+  assert.equal(await fetchCreator("https://example.com/x", { fetchImpl: fake([]) }), null);
+});

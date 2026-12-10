@@ -14,7 +14,7 @@ async function handle(request) {
   );
 
   if (request.method === "POST" && result.status === 200) {
-    console.log(formatReports(result.reports) || "(no messages in payload)");
+    console.log(`[ran in ${process.env.VERCEL_REGION ?? "?"}] ` + (formatReports(result.reports) || "(no messages in payload)"));
     const deps = realDeps();
     waitUntil(
       Promise.allSettled(result.reports.map((m) => handleMessage(m, deps)))
@@ -27,7 +27,7 @@ async function handle(request) {
         .then(() => deps.flush()),
     );
   } else {
-    console.log(`${request.method} -> ${result.status}`);
+    console.log(`[ran in ${process.env.VERCEL_REGION ?? "?"}] ${request.method} -> ${result.status}`);
   }
   return new Response(result.body, { status: result.status, headers: { "content-type": "text/plain" } });
 }
