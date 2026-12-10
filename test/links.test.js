@@ -83,3 +83,16 @@ test("only a clear 404/410 counts as a dead link", async () => {
   assert.equal(await linkExists("https://x", { fetchImpl: st(403) }), true);
   assert.equal(await linkExists("https://x", { fetchImpl: async () => { throw new Error("down"); } }), true);
 });
+
+import { classify } from "../lib/events.js";
+
+test("failures and alerts are picked out for the Events tab; normal lines are not", () => {
+  assert.equal(classify("send failed: Instagram send failed 400: (#200) API access blocked.").level, "ALERT");
+  assert.match(classify("send failed: API access blocked").what, /confirm the developer account/);
+  assert.equal(classify('send failed: {"error":{"message":"Error validating access token","code":190}}').level, "ALERT");
+  assert.equal(classify("resolved 123: error (m, search on) 402 Your prepayment credits are depleted").level, "ALERT");
+  assert.equal(classify("resolved 123: error (m, search on) timeout").level, "ERROR");
+  assert.equal(classify("sheet lookup failed: Sheet answered non-JSON (500)").level, "ERROR");
+  assert.equal(classify("resolved 123: found (m, search on, tokens in 600 out 100 think 0)"), null);
+  assert.equal(classify('done: {"action":"answered"}'), null);
+});

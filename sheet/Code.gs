@@ -23,6 +23,11 @@ function doPost(e) {
     const secret = PropertiesService.getScriptProperties().getProperty("SECRET");
     if (!secret || body.secret !== secret) return json({ ok: false, error: "bad secret" });
 
+    if (body.action === "event") {
+      logEvent(body.event || {});
+      return json({ ok: true });
+    }
+
     const sheet = getSheet();
     const rows = readRows(sheet);
 
@@ -53,7 +58,7 @@ function doPost(e) {
         const same = rows.find((r) => reelKey && lines(r.row.reel_key).includes(reelKey));
         if (same && String(same.row.status).startsWith("error")) {
           // An earlier lookup failed: replace that row with the new answer.
-          sheet.getRange(same.rowNumber, 1, 1, COLUMNS.length).setValues([COLUMNS.map((k) => body.row[k] ?? "")]);
+          sheet.getRange(same.rowNumber, 1, 1, COLUMNS.length).setValues([COLUMNS.map((k) => plain(body.row[k] ?? ""))]);
           return json({ ok: true, rowNumber: same.rowNumber, replaced: true });
         }
         if (same) return json({ ok: true, rowNumber: same.rowNumber, existing: true });
@@ -63,7 +68,7 @@ function doPost(e) {
           cell.setValue(lines(cell.getValue()).concat(reelKey).join("\n"));
           return json({ ok: true, rowNumber: dup.rowNumber, existing: true });
         }
-        sheet.appendRow(COLUMNS.map((k) => body.row[k] ?? ""));
+        sheet.appendRow(COLUMNS.map((k) => plain(body.row[k] ?? "")));
         return json({ ok: true, rowNumber: sheet.getLastRow() });
       }
       case "addReelKey": {
@@ -74,7 +79,7 @@ function doPost(e) {
       }
       case "update":
         Object.keys(body.fields || {}).forEach((k) => {
-          if (col(k) >= 0) sheet.getRange(body.rowNumber, col(k) + 1).setValue(body.fields[k]);
+          if (col(k) >= 0) sheet.getRange(body.rowNumber, col(k) + 1).setValue(plain(body.fields[k]));
         });
         return json({ ok: true });
       default:
@@ -114,4 +119,24 @@ const lines = (v) => String(v || "").split("\n").map((s) => s.trim()).filter(Boo
 
 function json(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// Text from Instagram or the model is stored as text, never run as a formula
+// ("=IMPORTXML(...)" in a caption must not execute).
+const plain = (v) => (typeof v === "string" && /^[=+\-@]/.test(v) ? "'" + v : v);
+
+// Failures and alerts from the bot, newest at the bottom; the last 2,000 are kept.
+function logEvent(ev) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName("Events");
+  if (!sh) {
+    sh = ss.insertSheet("Events");
+    sh.appendRow(["Time (India)", "Level", "What", "Details"]);
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, 1, 4).setFontWeight("bold");
+  }
+  const when = Utilities.formatDate(new Date(), "Asia/Kolkata", "yyyy-MM-dd HH:mm:ss");
+  sh.appendRow([when, plain(String(ev.level || "").slice(0, 10)), plain(String(ev.what || "").slice(0, 200)), plain(String(ev.detail || "").slice(0, 1000))]);
+  const extra = sh.getLastRow() - 2001;
+  if (extra > 0) sh.deleteRows(2, extra);
 }

@@ -17,11 +17,14 @@ async function handle(request) {
     console.log(formatReports(result.reports) || "(no messages in payload)");
     const deps = realDeps();
     waitUntil(
-      Promise.allSettled(result.reports.map((m) => handleMessage(m, deps))).then((outcomes) =>
-        outcomes.forEach((o) =>
-          console.log(o.status === "fulfilled" ? `done: ${JSON.stringify(o.value)}` : `FAILED: ${o.reason?.message}`),
-        ),
-      ),
+      Promise.allSettled(result.reports.map((m) => handleMessage(m, deps)))
+        .then((outcomes) =>
+          outcomes.forEach((o) =>
+            // FAILED lines are also saved to the Sheet's Events tab (see lib/events.js).
+            deps.log(o.status === "fulfilled" ? `done: ${JSON.stringify(o.value)}` : `FAILED: ${o.reason?.message}`),
+          ),
+        )
+        .then(() => deps.flush()),
     );
   } else {
     console.log(`${request.method} -> ${result.status}`);

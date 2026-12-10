@@ -377,3 +377,24 @@ test("a reel with no caption is told so, not given the help text", async () => {
   assert.equal(calls.sent[0].text, NO_CAPTION_TEXT);
   assert.equal(calls.rows.length, 0);
 });
+
+import { realDeps } from "../lib/deps.js";
+
+test("failures are written to the Events tab, ordinary lines are not", async () => {
+  const posted = [];
+  const fetchStub = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { posted.push(JSON.parse(init.body)); return { status: 200, text: async () => '{"ok":true}' }; };
+  try {
+    const lines = [];
+    const d = realDeps({ SHEET_URL: "https://sheet", SHEET_SECRET: "s" }, (l) => lines.push(l));
+    d.log("resolved 1: found (m, search on)");
+    d.log("send failed: API access blocked");
+    await d.flush();
+    assert.equal(lines.length, 2);
+    assert.equal(posted.length, 1);
+    assert.equal(posted[0].action, "event");
+    assert.equal(posted[0].event.level, "ALERT");
+  } finally {
+    globalThis.fetch = fetchStub;
+  }
+});
