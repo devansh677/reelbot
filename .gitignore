@@ -1,0 +1,9 @@
+node_modules/
+payloads/
+compare/results/
+.vercel/
+.env
+.env.*
+!.env.example
+SETUP.md
+PRICE-CHECK.md

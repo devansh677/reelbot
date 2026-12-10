@@ -1,0 +1,249 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { handleMessage, formatReply, HELP_TEXT } from "../lib/bot.js";
+import { parseAnswer } from "../lib/resolve.js";
+import { fitBytes } from "../lib/instagram.js";
+import { inspectPayload } from "../lib/webhook.js";
+
+const MAIN = "1000000000000001";
+
+function fakeDeps(over = {}) {
+  const calls = { sent: [], rows: [], reelKeys: [], updates: [] };
+  const deps = {
+    isOwner: (id) => id === MAIN,
+    ownerId: MAIN,
+    resourceHandle: "my_resource_account",
+    send: async (to, text) => calls.sent.push({ to, text }),
+    resolve: async () => ({
+      resource_name: "Order Block Terminal",
+      resource_links: ["https://github.com/rohitprasad-code/tredye-noti"],
+      summary: "Free open-source order-flow scanner for NSE F&O.",
+      type: "github",
+      status: "found",
+      keyword: "BLOCK",
+      model: "fake",
+      searched: true,
+    }),
+    creatorOf: async () => "somecreator",
+    lookup: async () => null,
+    findLinks: async () => [],
+    pendingGated: async () => null,
+    usernameOf: async () => null,
+    append: async (row) => calls.rows.push(row),
+    addReelKey: async (n, key) => calls.reelKeys.push({ n, key }),
+    updateRow: async (n, fields) => calls.updates.push({ n, fields }),
+    ...over,
+  };
+  return { deps, calls };
+}
+
+const reelMsg = {
+  from: MAIN,
+  kind: "ig_reel",
+  caption: "Comment BLOCK and I'll send you the link",
+  reelId: "123",
+  permalink: "https://www.instagram.com/reel/abc/",
+};
+
+test("a reel gets a reply with name, summary and link, then one Sheet row", async () => {
+  const { deps, calls } = fakeDeps();
+  const out = await handleMessage(reelMsg, deps);
+  assert.equal(out.action, "answered");
+  assert.equal(calls.sent.length, 1);
+  assert.match(calls.sent[0].text, /📌 Order Block Terminal/);
+  assert.match(calls.sent[0].text, /github\.com\/rohitprasad-code/);
+  assert.equal(calls.rows.length, 1);
+  assert.equal(calls.rows[0].creator, "somecreator");
+  assert.equal(calls.rows[0].reel_key, "123");
+  assert.equal(calls.rows[0].status, "found");
+});
+
+test("a reel shared again gets the saved answer, no new search or row", async () => {
+  let resolved = false;
+  const { deps, calls } = fakeDeps({
+    lookup: async () => ({ date: "2026-12-10", resource_name: "X", resource_link: "https://a.example\nhttps://b.example", summary: "s", status: "found" }),
+    resolve: async () => { resolved = true; },
+  });
+  const out = await handleMessage(reelMsg, deps);
+  assert.equal(out.action, "repeat");
+  assert.equal(resolved, false);
+  assert.equal(calls.rows.length, 0);
+  assert.match(calls.sent[0].text, /shared this one before/);
+  assert.match(calls.sent[0].text, /b\.example/);
+});
+
+test("plain text gets the help reply", async () => {
+  const { deps, calls } = fakeDeps();
+  const out = await handleMessage({ from: MAIN, kind: "text", text: "hi" }, deps);
+  assert.equal(out.action, "help");
+  assert.equal(calls.sent[0].text, HELP_TEXT);
+});
+
+test("strangers are ignored", async () => {
+  const { deps, calls } = fakeDeps({ usernameOf: async () => "randomperson" });
+  const out = await handleMessage({ ...reelMsg, from: "999" }, deps);
+  assert.equal(out.action, "ignored");
+  assert.equal(calls.sent.length, 0);
+});
+
+test("a reel whose resource is already in the Sheet adds no row and says so", async () => {
+  const { deps, calls } = fakeDeps({
+    findLinks: async (keys) => [{ linkKey: keys[0], rowNumber: 7, row: { resource_name: "Order Block Terminal", date: "2026-12-09", creator: "bhupesh.thukral" } }],
+  });
+  const out = await handleMessage(reelMsg, deps);
+  assert.equal(out.action, "duplicate");
+  assert.equal(calls.rows.length, 0);
+  assert.match(calls.sent[0].text, /Already in your list: Order Block Terminal/);
+  assert.deepEqual(calls.reelKeys, [{ n: 7, key: "123" }]);
+});
+
+test("only new links go into a new row when some are already known", async () => {
+  const { deps, calls } = fakeDeps({
+    resolve: async () => ({ resource_name: "Two repos", resource_links: ["https://github.com/a/old", "https://github.com/b/new"], summary: "s", status: "found", model: "m" }),
+    findLinks: async () => [{ linkKey: "github.com/a/old", rowNumber: 3, row: { resource_name: "Old repo", date: "2026-12-01" } }],
+  });
+  await handleMessage(reelMsg, deps);
+  assert.equal(calls.rows[0].resource_link, "https://github.com/b/new");
+  assert.match(calls.sent[0].text, /already in your list: Old repo/);
+});
+
+test("a creator's DM for a waiting DM-only reel is forwarded and saved", async () => {
+  const { deps, calls } = fakeDeps({
+    usernameOf: async () => "ethereallunica",
+    pendingGated: async (c) => (c === "ethereallunica" ? { rowNumber: 5, row: { resource_name: "Pebble Planner" } } : null),
+  });
+  const out = await handleMessage({ from: "creator-igsid", kind: "template", text: "Here you go!", urls: ["https://pebbleplanner.com/waitlist"] }, deps);
+  assert.equal(out.action, "forwarded");
+  assert.equal(calls.sent[0].to, MAIN);
+  assert.match(calls.sent[0].text, /@ethereallunica replied about "Pebble Planner"/);
+  assert.match(calls.sent[0].text, /pebbleplanner\.com/);
+  assert.equal(calls.updates[0].n, 5);
+  assert.equal(calls.updates[0].fields.status, "found (via creator DM)");
+});
+
+test("a creator DM without a link is still forwarded, so you can act on it", async () => {
+  const { deps, calls } = fakeDeps({
+    usernameOf: async () => "ethereallunica",
+    pendingGated: async () => ({ rowNumber: 5, row: { resource_name: "Pebble Planner" } }),
+  });
+  await handleMessage({ from: "creator-igsid", kind: "text", text: "Follow me first and I'll send it!", urls: [] }, deps);
+  assert.match(calls.sent[0].text, /Follow me first/);
+  assert.match(calls.sent[0].text, /No link yet/);
+  assert.equal(calls.updates.length, 0);
+});
+
+test("a failed lookup still replies and still logs", async () => {
+  const { deps, calls } = fakeDeps({ resolve: async () => ({ status: "error", error: "503", model: "m" }) });
+  await handleMessage(reelMsg, deps);
+  assert.match(calls.sent[0].text, /couldn't look this one up/);
+  assert.equal(calls.rows[0].status, "error");
+});
+
+test("the reply is still logged when sending fails", async () => {
+  const { deps, calls } = fakeDeps({ send: async () => { throw new Error("token expired"); } });
+  await assert.rejects(handleMessage(reelMsg, deps), /token expired/);
+  assert.equal(calls.rows.length, 1);
+  assert.match(calls.rows[0].status, /reply failed/);
+});
+
+test("a gated reel gives the reel link and the keyword alone on the last line", () => {
+  const text = formatReply(
+    { resource_name: "Pebble Planner (likely)", status: "gated", keyword: "PLAN", summary: "Waitlist only.", resource_links: [] },
+    { resourceHandle: "my_resource_account", permalink: "https://www.instagram.com/reel/abc/" },
+  );
+  assert.match(text, /^🔒 Pebble Planner\n/);
+  assert.match(text, /open the reel as @my_resource_account/);
+  assert.match(text, /🎬 https:\/\/www\.instagram\.com\/reel\/abc\//);
+  assert.equal(text.split("\n").at(-1), "PLAN");
+});
+
+test("many links stay under Instagram's 1,000-byte limit", () => {
+  const links = Array.from({ length: 30 }, (_, i) => `https://github.com/some-long-owner-name/repository-number-${i}`);
+  const text = formatReply({ resource_name: "30 repos", summary: "A list.", status: "found", resource_links: links });
+  assert.ok(new TextEncoder().encode(text).length <= 1000);
+  assert.match(text, /more in your Sheet/);
+});
+
+test("parseAnswer reads JSON in a code block and drops non-links", () => {
+  const a = parseAnswer('```json\n{"resource_name":"A","resource_links":["https://x.dev","not a url"],"status":"found"}\n```');
+  assert.deepEqual(a.resource_links, ["https://x.dev"]);
+  const b = parseAnswer('{"resource_links":["https://github.com/search?q=x","https://github.com/a/b"],"status":"found"}');
+  assert.deepEqual(b.resource_links, ["https://github.com/a/b"]);
+  const c = parseAnswer('{"resource_links":["https://www.instagram.com/ethereallunica/","https://pebble.app"],"status":"gated"}');
+  assert.deepEqual(c.resource_links, ["https://pebble.app"]);
+  assert.equal(parseAnswer("no json here"), null);
+});
+
+test("fitBytes never splits an emoji", () => {
+  const out = fitBytes("🔗".repeat(400), 1000);
+  assert.ok(new TextEncoder().encode(out).length <= 1000);
+  assert.ok(!out.includes("�"));
+});
+
+test("a shared reel's permalink and id are picked up from the real payload shape", () => {
+  const [r] = inspectPayload({
+    entry: [{ messaging: [{ sender: { id: MAIN }, message: { mid: "m1", attachments: [{ type: "ig_reel", payload: { reel_video_id: "777", title: "cap", url: "https://www.instagram.com/reel/XYZ/" } }] } }] }],
+  });
+  assert.equal(r.reelId, "777");
+  assert.equal(r.permalink, "https://www.instagram.com/reel/XYZ/");
+});
+
+// ---------- audit fixes ----------
+
+test("a reel saved after a failed lookup is looked up again on re-share", async () => {
+  const { deps, calls } = fakeDeps({ lookup: async () => ({ date: "2026-12-10", status: "error", resource_name: "" }) });
+  const out = await handleMessage(reelMsg, deps);
+  assert.equal(out.action, "answered");
+  assert.match(calls.sent[0].text, /📌 Order Block Terminal/);
+  assert.equal(calls.rows.length, 1); // the Sheet replaces the errored row
+});
+
+test("two DM-only reels from one creator aren't merged by the creator's page", async () => {
+  const { deps, calls } = fakeDeps({
+    resolve: async () => ({ resource_name: "Calendar app", resource_links: ["https://linktr.ee/creator"], summary: "s", status: "gated", keyword: "CALENDAR" }),
+    findLinks: async () => [{ linkKey: "linktr.ee/creator", rowNumber: 2, row: { resource_name: "Pebble Planner", date: "2026-12-09" } }],
+  });
+  const out = await handleMessage(reelMsg, deps);
+  assert.equal(out.action, "answered");
+  assert.equal(calls.sent[0].text.split("\n").at(-1), "CALENDAR");
+  assert.equal(calls.rows[0].link_keys, "");
+});
+
+test("a long DM-only reply never loses the reel link or the keyword", () => {
+  const text = formatReply(
+    { resource_name: "X", status: "gated", keyword: "PLAN", summary: "word ".repeat(300), resource_links: ["https://a.example/" + "p".repeat(200)] },
+    { resourceHandle: "my_resource_account", permalink: "https://www.instagram.com/reel/abc/" },
+  );
+  assert.ok(new TextEncoder().encode(text).length <= 1000);
+  assert.match(text, /🎬 https:\/\/www\.instagram\.com\/reel\/abc\//);
+  assert.equal(text.split("\n").at(-1), "PLAN");
+});
+
+test("a re-shared DM-only reel whose first reply failed still shows the keyword", async () => {
+  const { deps, calls } = fakeDeps({
+    lookup: async () => ({ date: "2026-12-10", status: "gated (reply failed)", resource_name: "Pebble", keyword: "PLAN", reel_link: "https://www.instagram.com/reel/abc/" }),
+  });
+  await handleMessage(reelMsg, deps);
+  assert.match(calls.sent[0].text, /🔒 Pebble/);
+  assert.equal(calls.sent[0].text.split("\n").at(-1), "PLAN");
+});
+
+test("Instagram links in a creator's DM aren't saved as the resource", async () => {
+  const { deps, calls } = fakeDeps({
+    usernameOf: async () => "creator",
+    pendingGated: async () => ({ rowNumber: 5, row: { resource_name: "Pebble" } }),
+  });
+  await handleMessage({ from: "999", kind: "text", text: "follow me first", urls: ["https://www.instagram.com/creator/"] }, deps);
+  assert.equal(calls.updates.length, 0);
+  assert.match(calls.sent[0].text, /No link yet/);
+});
+
+test("a creator's link that couldn't be forwarded is marked in the Sheet", async () => {
+  const { deps, calls } = fakeDeps({
+    usernameOf: async () => "creator",
+    pendingGated: async () => ({ rowNumber: 5, row: { resource_name: "Pebble" } }),
+    send: async () => { throw new Error("outside 24h window"); },
+  });
+  await handleMessage({ from: "999", kind: "text", text: "here", urls: ["https://pebble.app"] }, deps);
+  assert.equal(calls.updates[0].fields.status, "found (via creator DM, not forwarded)");
+});

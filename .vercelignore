@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+payloads/
+compare/
+test/
+server.js
+*.md

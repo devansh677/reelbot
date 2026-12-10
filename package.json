@@ -1,0 +1,19 @@
+{
+  "name": "reelbot",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^1.19.0"
+  },
+  "dependencies": {
+    "@google/genai": "^3.9.0",
+    "@vercel/functions": "^3.12.2"
+  }
+}

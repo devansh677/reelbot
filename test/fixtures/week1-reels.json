@@ -1,0 +1,50 @@
+[
+  {
+    "id": "obt",
+    "type": "ig_reel",
+    "permalink": "https://www.instagram.com/reel/Dguke4APfot/",
+    "creator": null,
+    "caption": "Order Block Terminal is a free, open-source alternative to paid order-block apps, and it runs on your own laptop. It ranks 218 NSE F&O stocks on five order-flow signals (VWAP, POC, buy %, CVD, book imbalance), gives the top 20 a tile with the order-block zone and the buying and selling at each price, and keeps an Edge Report of what price did 5, 15, 30 and 60 minutes after every alert.\n\nLive data needs your own Upstox token. It never places orders. There’s a demo mode with a built-in NSE sample, so you can try it with zero accounts (Node 22.5+).\n\nEducation only, not SEBI-registered advice. Not a tip, no returns promised.\n\nComment BLOCK and I’ll send you the link. 👇\n\nCredit: Order Block Terminal by rohitprasad-code (MIT) · github.com/rohitprasad-code/tredye-noti\n\n#nifty #stockmarketindia #orderflow #optionstrading #trading",
+    "expected": "found: github.com/rohitprasad-code/tredye-noti (named in the caption)"
+  },
+  {
+    "id": "osprey",
+    "type": "ig_reel",
+    "permalink": "https://www.instagram.com/reel/DguV01GhUj-/",
+    "creator": null,
+    "caption": "💬 Comment OSPREY and I'll send you all 10 links 🔗\n\nClaude skills for making videos: the top 10 by GitHub stars 🔥\n\n1) HyperFrames: turns web code into video\n\n2) OpenMontage: a whole video production system\n\n3) Video Use: edits your footage by chat\n\n4) Video Shotcraft: cinematic product promos\n\n5) FFmpeg Skill: a local video editor for agents\n\n6) Stickman Director: scripts into stickman videos\n\n7) Remotion Skills: videos built with React\n\n8) Animated Shorts: animated story shorts\n\n9) Seedance Prompts: prompts for AI video\n\n10) Anything2Explainer: any topic into an explainer\n\nHow: paste a link into Claude Code and ask it to read the readme and set the skill up.\nRead what it wants to install before you say yes.\n\nStart with one skill and make one short video this week.\n\nCounted on 8 December.\nSome need paid keys, and Claude itself may be paid.\n\n(follow first, that way the DM actually reaches you)\n\n#ClaudeSkills #ClaudeAI #ContentCreator #VideoEditing #ContentCreation",
+    "expected": "multiple: 10 named GitHub repos, each findable by name; keyword OSPREY"
+  },
+  {
+    "id": "pebble",
+    "type": "ig_reel",
+    "permalink": "https://www.instagram.com/reel/Dgv9WrIiVi3/",
+    "creator": "ethereallunica",
+    "caption": "Comment “PLAN” to join the waitlist 🌿\n\nBefore this planner, my brain was all over the place. So many tasks, and nothing ever got done. So I built this just for me, and so many of you loved it that I had to make it public.\n\nPebble Planner launches this Sunday, December 13. Waitlist members get it first, with a special deal, plus a few secret features 🤫\n\nYou will absolutely love it 🤍\n\n#planner #digitalplanner #healthyroutine",
+    "expected": "gated: unreleased product, waitlist only by DM; keyword PLAN"
+  },
+  {
+    "id": "agent-repos",
+    "type": "ig_reel",
+    "permalink": "https://www.instagram.com/reel/DgvajElggk4/",
+    "creator": "sahni.ai",
+    "caption": "Replace a $5,000/month ops hire with 5 AI agent repos that went nuts this week 🔗\n\n5 GitHub repos went nuts this week, and almost nobody outside of dev circles noticed.\n\nOne gives an AI a goal and it clicks through the web for you. Another lets your AI make a yes/no call on its own, right on your own laptop.\n\nBut here's where it gets crazy.\n\n@google open-sourced ax, an agentic orchestration runtime that runs a whole fleet of AI agents, each in its own sandbox. vectorize-io dropped hindsight, agent memory that actually learns, so your AI remembers you after the first chat. And paperclip is the open-source app people are using to give their AI agents an org chart.\n\nThis is the entire AI agent stack being built in public right now.\n\nWeb agent that acts for you. Decision engine that scores and decides. Orchestration that runs agents at scale. Memory that persists. An org chart to manage all of it.\n\n5 repos, all gaining thousands of stars this week. Built for US founders, agencies, and SaaS teams.\n\nComment \"REPOS\" and I'll send you all 5 links 🔗\n\n#AIagents #GitHub #automation #buildinpublic",
+    "expected": "multiple: 3 named repos (google ax, vectorize-io hindsight, paperclip) findable; 2 unnamed; keyword REPOS"
+  },
+  {
+    "id": "ryloen",
+    "type": "ig_reel",
+    "permalink": "https://www.instagram.com/reel/DfSEW-NuTSH/",
+    "creator": "reverelia",
+    "caption": "I wanted a better way to manage my time, so I made my own.\n\nMeet Ryloen - a space to plan my days, track activities, stay focused, and see where all 24 hours go.\n\nFrom a simple idea to a working app, brought to life with @replit.\nSometimes the best solution is the one you build yourself.\n\nGot an everyday problem you’d love to solve?\n\nComment “PLAN” and I’ll send you the Replit link to build your own solution, plus Ryloen so you can track your day.\n\n#ReplitPartner",
+    "expected": "partly found: Replit (replit.com) is public; the Ryloen app link is likely gated; keyword PLAN"
+  },
+  {
+    "id": "x-articles",
+    "type": "ig_post",
+    "permalink": null,
+    "creator": null,
+    "caption": "5/5 X articles to read on content, marketing, storytelling, demand generation.\n\nComment “ARTICLES” for the links.\n\n@jayyanginspires @tuann_lee @thedankoe",
+    "expected": "gated or weak: articles on X by the tagged authors, not named; keyword ARTICLES"
+  }
+]
