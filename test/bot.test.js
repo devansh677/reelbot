@@ -247,3 +247,30 @@ test("a creator's link that couldn't be forwarded is marked in the Sheet", async
   await handleMessage({ from: "999", kind: "text", text: "here", urls: ["https://pebble.app"] }, deps);
   assert.equal(calls.updates[0].fields.status, "found (via creator DM, not forwarded)");
 });
+
+// ---------- reels sent from the resource account to itself ----------
+
+const SELF = "1000000000000002";
+const selfDeps = (over) => fakeDeps({ selfId: SELF, isOwner: (id) => id === MAIN || id === SELF, ...over });
+
+test("a reel sent from the resource account to itself is answered in that chat", async () => {
+  const { deps, calls } = selfDeps();
+  const out = await handleMessage({ ...reelMsg, from: SELF, selfShare: true }, deps);
+  assert.equal(out.action, "answered");
+  assert.equal(calls.sent[0].to, SELF);
+  assert.equal(calls.rows.length, 1);
+});
+
+test("a reel shared by hand to someone else is ignored", async () => {
+  const { deps, calls } = selfDeps();
+  const out = await handleMessage({ ...reelMsg, from: "555", selfShare: true }, deps);
+  assert.equal(out.action, "ignored");
+  assert.equal(calls.sent.length + calls.rows.length, 0);
+});
+
+test("the bot never answers its own messages (no reply loop)", async () => {
+  const { deps, calls } = selfDeps();
+  const out = await handleMessage({ from: SELF, kind: "text", text: "📌 a bot reply" }, deps);
+  assert.equal(out.action, "ignored");
+  assert.equal(calls.sent.length, 0);
+});

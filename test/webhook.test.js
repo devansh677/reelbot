@@ -75,9 +75,15 @@ test("a signature of the right length but not hex is rejected, not a crash", asy
   assert.equal(signatureValid("{}", "sha256=" + "z".repeat(64), "secret"), false);
 });
 
-test("echoes are listed for the log but never become reports", async () => {
+test("a reel shared by hand from the account becomes a selfShare report from the chat it went to", async () => {
   const { listEchoes } = await import("../lib/webhook.js");
-  const payload = { entry: [{ messaging: [{ sender: { id: "A" }, recipient: { id: "A" }, message: { is_echo: true, attachments: [{ type: "ig_reel", payload: {} }] } }] }] };
-  assert.equal(inspectPayload(payload).length, 0);
-  assert.deepEqual(listEchoes(payload), [{ from: "A", to: "A", types: ["ig_reel"], hasText: false, app: null }]);
+  const echo = (message) => ({ entry: [{ messaging: [{ sender: { id: "IGUSER" }, recipient: { id: "SELF" }, message: { is_echo: true, ...message } }] }] });
+  const reel = { attachments: [{ type: "ig_reel", payload: { title: "comment X", url: "https://www.instagram.com/reel/abc/", reel_video_id: "9" } }] };
+  const [r] = inspectPayload(echo(reel));
+  assert.equal(r.from, "SELF");
+  assert.equal(r.selfShare, true);
+  assert.equal(r.reelId, "9");
+  assert.equal(inspectPayload(echo({ ...reel, app_id: 123 })).length, 0); // sent by the bot
+  assert.equal(inspectPayload(echo({ text: "bot reply", app_id: 123 })).length, 0);
+  assert.deepEqual(listEchoes(echo(reel)), [{ from: "IGUSER", to: "SELF", types: ["ig_reel"], hasText: false, app: null }]);
 });
