@@ -74,3 +74,10 @@ test("a signature of the right length but not hex is rejected, not a crash", asy
   const { signatureValid } = await import("../lib/webhook.js");
   assert.equal(signatureValid("{}", "sha256=" + "z".repeat(64), "secret"), false);
 });
+
+test("echoes are listed for the log but never become reports", async () => {
+  const { listEchoes } = await import("../lib/webhook.js");
+  const payload = { entry: [{ messaging: [{ sender: { id: "A" }, recipient: { id: "A" }, message: { is_echo: true, attachments: [{ type: "ig_reel", payload: {} }] } }] }] };
+  assert.equal(inspectPayload(payload).length, 0);
+  assert.deepEqual(listEchoes(payload), [{ from: "A", to: "A", types: ["ig_reel"], hasText: false, app: null }]);
+});

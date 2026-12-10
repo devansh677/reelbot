@@ -15,6 +15,10 @@ async function handle(request) {
 
   if (request.method === "POST" && result.status === 200) {
     console.log(formatReports(result.reports) || "(no messages in payload)");
+    for (const e of result.echoes ?? []) {
+      console.log(`echo (sent by the account itself): from ${e.from} to ${e.to}${e.from === e.to ? " (to itself)" : ""}, ` +
+        `attachments [${e.types.join(", ")}], text ${e.hasText ? "yes" : "no"}, sent by ${e.app ? "the bot" : "hand"}`);
+    }
     const deps = realDeps();
     waitUntil(
       Promise.allSettled(result.reports.map((m) => handleMessage(m, deps))).then((outcomes) =>
