@@ -93,7 +93,7 @@ test("a reel whose resource is already in the Sheet adds no row and says so", as
   const out = await handleMessage(reelMsg, deps);
   assert.equal(out.action, "duplicate");
   assert.equal(calls.rows.length, 0);
-  assert.match(calls.sent[0].text, /Already in your list: Order Block Terminal/);
+  assert.match(calls.sent[0].text, /Already in your Sheet: Order Block Terminal/);
   assert.deepEqual(calls.reelKeys, [{ n: 7, key: "123" }]);
 });
 
@@ -104,7 +104,7 @@ test("only new links go into a new row when some are already known", async () =>
   });
   await handleMessage(reelMsg, deps);
   assert.equal(calls.rows[0].resource_link, "https://github.com/b/new");
-  assert.match(calls.sent[0].text, /already in your list: Old repo/);
+  assert.match(calls.sent[0].text, /already in your Sheet: Old repo/);
 });
 
 test("a creator's DM for a waiting DM-only reel is forwarded and saved", async () => {
@@ -358,4 +358,14 @@ test("if the resource account's own chat can't be reached, the forward goes to t
   assert.equal(out.to, MAIN);
   assert.equal(out.sendError, null);
   assert.equal(calls.sent[0].to, MAIN);
+});
+
+test("a message Meta delivers twice is answered once", async () => {
+  const seen = new Set();
+  const { deps, calls } = fakeDeps({ firstSeen: (mid) => (seen.has(mid) ? false : (seen.add(mid), true)) });
+  const msg = { ...reelMsg, mid: "m-dup" };
+  await handleMessage(msg, deps);
+  const again = await handleMessage(msg, deps);
+  assert.equal(again.action, "ignored");
+  assert.equal(calls.sent.length, 1);
 });

@@ -55,3 +55,31 @@ test("a creator's newest button message is read back with its links and buttons"
   const t = await latestTemplateFrom("42", { token: "EAAtest", igUserId: "999", fetchImpl });
   assert.deepEqual(t, { title: "Kit", links: [{ title: "Get it", url: "https://my.manychat.com/r?act=1" }], buttons: ["Send me the link"] });
 });
+
+import { appendRow } from "../lib/sheet.js";
+
+test("a Sheet hiccup (HTML error page) is retried, and a real error is not", async () => {
+  let n = 0;
+  const flaky = async () => (++n === 1
+    ? { status: 500, text: async () => "<!DOCTYPE html><html>error</html>" }
+    : { status: 200, text: async () => JSON.stringify({ ok: true, rowNumber: 7 }) });
+  const res = await appendRow({ reel_key: "1" }, { url: "u", secret: "s", fetchImpl: flaky, waitMs: 1 });
+  assert.equal(res.rowNumber, 7);
+  assert.equal(n, 2);
+
+  let m = 0;
+  const bad = async () => { m++; return { status: 200, text: async () => JSON.stringify({ ok: false, error: "bad secret" }) }; };
+  await assert.rejects(appendRow({}, { url: "u", secret: "s", fetchImpl: bad, waitMs: 1 }), /bad secret/);
+  assert.equal(m, 1);
+});
+
+import { linkExists } from "../lib/links.js";
+
+test("only a clear 404/410 counts as a dead link", async () => {
+  const st = (status) => async () => ({ status });
+  assert.equal(await linkExists("https://x", { fetchImpl: st(404) }), false);
+  assert.equal(await linkExists("https://x", { fetchImpl: st(410) }), false);
+  assert.equal(await linkExists("https://x", { fetchImpl: st(200) }), true);
+  assert.equal(await linkExists("https://x", { fetchImpl: st(403) }), true);
+  assert.equal(await linkExists("https://x", { fetchImpl: async () => { throw new Error("down"); } }), true);
+});

@@ -24,7 +24,7 @@ You share a reel with a separate Instagram account (the resource account), and t
 - **Finds the resource.** It reads the reel and its caption and searches the web for what's being offered, preferring the official source. It never makes up links.
 - **Replies in your DM within seconds** with the resource name, a one-line summary and the link.
 - **Saves it to a Google Sheet** with the date, reel, creator, resource, link, summary, type and status.
-- **Keeps the list free of duplicates.** If another reel points to something you already have, the bot adds no row and tells you it's "already in your list". Sharing the same reel twice returns the saved answer.
+- **Keeps the list free of duplicates.** If another reel points to something you already have, the bot adds no row and tells you it's "already in your Sheet". Sharing the same reel twice returns the saved answer.
 - **Handles DM-only resources.** If something truly is only sent by DM, the reply gives you the reel link and the keyword ready to copy. When the creator's DM arrives, the bot forwards it to you and fills in the link in the Sheet.
 - **Ignores everyone else.** It only answers you, and creators it's waiting on.
 

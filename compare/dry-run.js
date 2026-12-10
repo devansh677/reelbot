@@ -8,7 +8,7 @@ import { realDeps } from "../lib/deps.js";
 
 const reels = JSON.parse(await readFile(new URL("../test/fixtures/week1-reels.json", import.meta.url), "utf8"));
 const deps = {
-  ...realDeps(process.env, () => {}),
+  ...realDeps(process.env, (m) => { if (m.startsWith("resolved")) console.log(m); }),
   isOwner: () => true,
   send: async (_to, text) => console.log(`\n--- reply ---\n${text}`),
   lookup: async () => null,
