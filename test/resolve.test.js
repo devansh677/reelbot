@@ -123,8 +123,8 @@ test("an overloaded stronger model gets one quick try, then the cheap answer sta
 
 test("without search (backup key), the stronger model isn't asked: it could only guess links", async () => {
   const calls = [];
-  const client = fakeClient((model, key) => { if (key === "paid") throw err(402); return gated; }, calls);
-  const r = await resolveReel(reel, { apiKey: "paid", backupKey: "free", model: "lite", escalateModel: "flash", client });
+  const client = fakeClient((model, key) => { if (key === "paid-2") throw err(402); return gated; }, calls);
+  const r = await resolveReel(reel, { apiKey: "paid-2", backupKey: "free", model: "lite", escalateModel: "flash", client });
   assert.equal(r.status, "gated");
   assert.deepEqual(calls.map((c) => c.model), ["lite", "lite"]);
 });
@@ -160,4 +160,13 @@ test("a slow stronger model is given up on at its own, shorter limit", async () 
   const r = await resolveReel(reel, { apiKey: "k", model: "lite", escalateModel: "flash", escalateTimeoutMs: 50, client });
   assert.equal(r.status, "gated");
   assert.ok(Date.now() - t0 < 1000);
+});
+
+test("after an empty balance, the next reel goes straight to the backup key", async () => {
+  const calls = [];
+  const client = fakeClient((model, key) => { if (key === "paid-3") throw err(402); return good; }, calls);
+  await resolveReel(reel, { apiKey: "paid-3", backupKey: "free", model: "m", client });
+  const r = await resolveReel(reel, { apiKey: "paid-3", backupKey: "free", model: "m", client });
+  assert.equal(r.backupKey, true);
+  assert.deepEqual(calls.map((c) => c.key), ["paid-3", "free", "free"]);
 });

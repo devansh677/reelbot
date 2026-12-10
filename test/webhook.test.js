@@ -68,6 +68,8 @@ test("signature check accepts Meta's HMAC and rejects anything else", () => {
   assert.equal(handleWebhook({ method: "POST", url: "/", headers: { "x-hub-signature-256": sig }, rawBody }, env).status, 200);
   assert.equal(handleWebhook({ method: "POST", url: "/", headers: { "x-hub-signature-256": "sha256=00" }, rawBody }, env).status, 401);
   assert.equal(handleWebhook({ method: "POST", url: "/", headers: {}, rawBody }, env).status, 401);
+  // No secret configured: refused, not let through unchecked.
+  assert.equal(handleWebhook({ method: "POST", url: "/", headers: { "x-hub-signature-256": sig }, rawBody }, {}).status, 401);
 });
 
 test("a signature of the right length but not hex is rejected, not a crash", async () => {
@@ -76,7 +78,6 @@ test("a signature of the right length but not hex is rejected, not a crash", asy
 });
 
 test("a reel shared by hand from the account becomes a selfShare report from the chat it went to", async () => {
-  const { listEchoes } = await import("../lib/webhook.js");
   const echo = (message) => ({ entry: [{ messaging: [{ sender: { id: "IGUSER" }, recipient: { id: "SELF" }, message: { is_echo: true, ...message } }] }] });
   const reel = { attachments: [{ type: "ig_reel", payload: { title: "comment X", url: "https://www.instagram.com/reel/abc/", reel_video_id: "9" } }] };
   const [r] = inspectPayload(echo(reel));
@@ -85,5 +86,4 @@ test("a reel shared by hand from the account becomes a selfShare report from the
   assert.equal(r.reelId, "9");
   assert.equal(inspectPayload(echo({ ...reel, app_id: 123 })).length, 0); // sent by the bot
   assert.equal(inspectPayload(echo({ text: "bot reply", app_id: 123 })).length, 0);
-  assert.deepEqual(listEchoes(echo(reel)), [{ from: "IGUSER", to: "SELF", types: ["ig_reel"], hasText: false, app: null }]);
 });

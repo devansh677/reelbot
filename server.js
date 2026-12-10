@@ -13,7 +13,7 @@ const env = { verifyToken: process.env.VERIFY_TOKEN, appSecret: process.env.APP_
 const PAYLOAD_DIR = path.join(import.meta.dirname, "payloads");
 
 if (!env.verifyToken) console.warn("VERIFY_TOKEN is not set: Meta's verification handshake will fail.");
-if (!env.appSecret) console.warn("APP_SECRET is not set: payload signatures will not be checked.");
+if (!env.appSecret) console.warn("APP_SECRET is not set: every POST will be refused (401).");
 
 http
   .createServer((req, res) => {

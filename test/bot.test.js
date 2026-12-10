@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { handleMessage, formatReply, HELP_TEXT } from "../lib/bot.js";
+import { handleMessage, formatReply, HELP_TEXT, NO_CAPTION_TEXT } from "../lib/bot.js";
 import { parseAnswer } from "../lib/resolve.js";
 import { fitBytes } from "../lib/instagram.js";
 import { inspectPayload } from "../lib/webhook.js";
@@ -368,4 +368,12 @@ test("a message Meta delivers twice is answered once", async () => {
   const again = await handleMessage(msg, deps);
   assert.equal(again.action, "ignored");
   assert.equal(calls.sent.length, 1);
+});
+
+test("a reel with no caption is told so, not given the help text", async () => {
+  const { deps, calls } = fakeDeps();
+  const r = await handleMessage({ ...reelMsg, caption: null }, deps);
+  assert.equal(r.action, "no caption");
+  assert.equal(calls.sent[0].text, NO_CAPTION_TEXT);
+  assert.equal(calls.rows.length, 0);
 });

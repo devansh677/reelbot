@@ -42,7 +42,7 @@ You share a reel with a separate Instagram account (the resource account), and t
 - **Secure by default.** Every webhook is checked with an HMAC-SHA256 signature compared in constant time. Strangers are ignored, and secrets live only in environment variables.
 - **De-duplication that holds up when reels arrive at the same time.** Links are normalised, so the same GitHub repo matches however it's written. The Sheet re-checks for duplicates under a lock, so two reels arriving together can't add the same resource twice.
 - **AI output treated as untrusted.** The model must answer in strict JSON. Search-result pages and made-up links are filtered out, and if search isn't available the bot falls back to working from the caption alone.
-- **Tested without the internet.** Every outside service is passed in as a dependency, so 47 tests run the real bot logic against fakes, including edge cases such as Instagram's 1,000-byte message limit and a failed send.
+- **Tested without the internet.** Every outside service is passed in as a dependency, so 60+ tests run the real bot logic against fakes, including edge cases such as Instagram's 1,000-byte message limit and a failed send.
 
 ## Author
 
