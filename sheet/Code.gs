@@ -139,4 +139,28 @@ function logEvent(ev) {
   sh.appendRow([when, plain(String(ev.level || "").slice(0, 10)), plain(String(ev.what || "").slice(0, 200)), plain(String(ev.detail || "").slice(0, 1000))]);
   const extra = sh.getLastRow() - 2001;
   if (extra > 0) sh.deleteRows(2, extra);
+  if (ev.level === "ALERT") {
+    try { emailAlert(ev); } catch (e) { console.log("alert email failed: " + e); }
+  }
+}
+
+// Serious problems (Meta block, rejected token, empty Gemini credit) are also emailed to
+// the Sheet's owner: at most one email per kind of problem every 6 hours.
+function emailAlert(ev) {
+  const what = String(ev.what || "Problem").slice(0, 200);
+  const cache = CacheService.getScriptCache();
+  const key = "alerted:" + Utilities.base64Encode(what).slice(0, 200);
+  if (cache.get(key)) return;
+  cache.put(key, "1", 6 * 60 * 60);
+  const to = Session.getEffectiveUser().getEmail();
+  const body = what + "\n\nDetails: " + String(ev.detail || "").slice(0, 1000) +
+    "\n\nThe Events tab in the Reel Resources sheet has the full list.";
+  MailApp.sendEmail(to, "Reel bot needs attention: " + what, body);
+}
+
+// Run this once from the editor (select it, then Run) to allow email alerts.
+// It sends one test email to the Sheet's owner.
+function testEmailAlert() {
+  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), "Reel bot: email alerts are on",
+    "You'll get an email like this if the bot stops working (Meta block, token rejected, Gemini credit empty).");
 }
