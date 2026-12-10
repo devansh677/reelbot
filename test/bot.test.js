@@ -274,3 +274,88 @@ test("the bot never answers its own messages (no reply loop)", async () => {
   assert.equal(out.action, "ignored");
   assert.equal(calls.sent.length, 0);
 });
+
+// ---------- creator DMs with no reel waiting (a comment made by hand) ----------
+
+const CREATOR = "3000000000000003";
+const kitTemplate = {
+  title: "Here's the starter kit: my 90-day plan and seven resources. Free with my newsletter.",
+  links: [{ title: "Get the kit", url: "https://my.manychat.com/r?act=abc" }],
+  buttons: [],
+};
+
+test("a creator's button message with links is saved and forwarded even with no reel waiting", async () => {
+  const { deps, calls } = fakeDeps({
+    selfId: SELF,
+    usernameOf: async () => "kitcreator",
+    latestTemplateFrom: async () => kitTemplate,
+    unwrapLink: async () => "https://kit.example.com/subscribe",
+    append: async (row) => { calls.rows.push(row); return { ok: true, rowNumber: 9 }; },
+  });
+  const out = await handleMessage({ from: CREATOR, kind: "template", urls: [] }, deps);
+  assert.equal(out.action, "forwarded");
+  assert.equal(out.saved, "new");
+  assert.equal(out.rowNumber, 9);
+  assert.equal(calls.sent[0].to, SELF);
+  assert.match(calls.sent[0].text, /🔗 https:\/\/kit\.example\.com\/subscribe/);
+  assert.match(calls.sent[0].text, /Saved to your Sheet/);
+  assert.equal(calls.rows[0].creator, "kitcreator");
+  assert.equal(calls.rows[0].resource_name, "Starter kit");
+  assert.equal(calls.rows[0].resource_link, "https://kit.example.com/subscribe");
+  assert.equal(calls.rows[0].status, "found (via creator DM)");
+  assert.equal(calls.rows[0].link_keys, "kit.example.com/subscribe");
+});
+
+test("a resource already in the Sheet isn't added twice from a creator DM", async () => {
+  const { deps, calls } = fakeDeps({
+    selfId: SELF,
+    usernameOf: async () => "kitcreator",
+    latestTemplateFrom: async () => kitTemplate,
+    unwrapLink: async () => "https://kit.example.com/subscribe",
+    findLinks: async () => [{ linkKey: "kit.example.com/subscribe", rowNumber: 4, row: { resource_name: "Kit" } }],
+  });
+  const out = await handleMessage({ from: CREATOR, kind: "template", urls: [] }, deps);
+  assert.equal(out.saved, "already");
+  assert.equal(calls.rows.length, 0);
+  assert.match(calls.sent[0].text, /Already in your Sheet/);
+});
+
+test("plain text with a link from someone with no reel waiting is ignored", async () => {
+  const { deps, calls } = fakeDeps({
+    selfId: SELF,
+    usernameOf: async () => "stranger",
+    latestTemplateFrom: async () => { throw new Error("should not be read for text"); },
+  });
+  const out = await handleMessage({ from: CREATOR, kind: "text", text: "earn $$$ https://spam.example", urls: ["https://spam.example"] }, deps);
+  assert.equal(out.action, "ignored");
+  assert.equal(calls.sent.length, 0);
+  assert.equal(calls.rows.length, 0);
+});
+
+test("a tap-to-reply button gets a one-tap link to the creator's chat, and nothing is saved", async () => {
+  const { deps, calls } = fakeDeps({
+    selfId: SELF,
+    usernameOf: async () => "kitcreator",
+    latestTemplateFrom: async () => ({ title: "Thanks for watching! Tap below and I'll send it.", links: [], buttons: ["Send me the link"] }),
+  });
+  const out = await handleMessage({ from: CREATOR, kind: "template", urls: [] }, deps);
+  assert.equal(out.action, "forwarded");
+  assert.equal(out.saved, "nothing");
+  assert.match(calls.sent[0].text, /tap "Send me the link" in their chat/);
+  assert.match(calls.sent[0].text, /https:\/\/ig\.me\/m\/kitcreator/);
+  assert.equal(calls.rows.length, 0);
+});
+
+test("if the resource account's own chat can't be reached, the forward goes to the main account", async () => {
+  const { deps, calls } = fakeDeps({
+    selfId: SELF,
+    usernameOf: async () => "kitcreator",
+    latestTemplateFrom: async () => kitTemplate,
+    unwrapLink: async (u) => u.replace("my.manychat.com/r?act=abc", "kit.example.com/"),
+    send: async (to, text) => { if (to === SELF) throw new Error("outside window"); calls.sent.push({ to, text }); },
+  });
+  const out = await handleMessage({ from: CREATOR, kind: "template", urls: [] }, deps);
+  assert.equal(out.to, MAIN);
+  assert.equal(out.sendError, null);
+  assert.equal(calls.sent[0].to, MAIN);
+});

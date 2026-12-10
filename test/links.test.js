@@ -18,3 +18,40 @@ test("links are found in text and nested buttons, CDN links are skipped", () => 
   });
   assert.deepEqual(urls.sort(), ["https://example.com/guide", "https://notion.so/page"]);
 });
+
+import { unwrapLink, cleanLink } from "../lib/links.js";
+import { latestTemplateFrom } from "../lib/instagram.js";
+
+test("tracking redirects are followed to the real page, without tracking parameters", async () => {
+  const seen = [];
+  const fetchImpl = async (url) => {
+    seen.push(url);
+    return { status: 302, headers: { get: () => "https://kit.example.com/subscribe?utm_source=instagram&mcp_token=xyz&plan=free" } };
+  };
+  assert.equal(await unwrapLink("https://my.manychat.com/r?act=abc&u=1", { fetchImpl }), "https://kit.example.com/subscribe?plan=free");
+  assert.equal(seen.length, 1);
+  // Ordinary links are only cleaned, never fetched.
+  assert.equal(await unwrapLink("https://github.com/a/b?utm_source=x", { fetchImpl }), "https://github.com/a/b");
+  assert.equal(seen.length, 1);
+  // A failed request keeps the link.
+  assert.equal(await unwrapLink("https://bit.ly/x", { fetchImpl: async () => { throw new Error("down"); } }), "https://bit.ly/x");
+  assert.equal(cleanLink("not a url"), "not a url");
+});
+
+test("a creator's newest button message is read back with its links and buttons", async () => {
+  const fetchImpl = async (url) => ({
+    ok: true,
+    json: async () => url.includes("/conversations")
+      ? { data: [{ id: "C0", participants: { data: [{ id: "999" }, { id: "7" }] } }, { id: "C1", participants: { data: [{ id: "999" }, { id: "42" }] } }] }
+      : url.includes("/C1/") ? { data: [
+          { from: { id: "999" }, attachments: { data: [{ generic_template: { title: "mine" } }] } },
+          { from: { id: "42" }, attachments: { data: [{ generic_template: { title: "Kit", cta: [
+            { title: "Get it", url: "https://my.manychat.com/r?act=1", type: "web_url" },
+            { title: "Send me the link", type: "postback" },
+          ] } }] } },
+        ] } : { data: [] },
+  });
+  assert.equal(await latestTemplateFrom("5", { token: "EAAtest", igUserId: "999", fetchImpl }), null);
+  const t = await latestTemplateFrom("42", { token: "EAAtest", igUserId: "999", fetchImpl });
+  assert.deepEqual(t, { title: "Kit", links: [{ title: "Get it", url: "https://my.manychat.com/r?act=1" }], buttons: ["Send me the link"] });
+});
