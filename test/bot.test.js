@@ -493,3 +493,22 @@ test("a found answer that is only a topic guess still gets the video check, and 
   await handleMessage(reelMsg, deps);
   assert.match(calls.sent.at(-1).text, /📌 LearnHarness/);
 });
+
+import { shortName } from "../lib/bot.js";
+
+test("a long list of names becomes a short title; a normal name is kept", () => {
+  assert.equal(shortName("Agent-Reach, humanizer, youtube-skills, mattpocock skills, minions", 17), "17 tools: Agent-Reach, humanizer, youtube-skills…");
+  assert.equal(shortName("Kimi Agent Swarm (likely)"), "Kimi Agent Swarm");
+  assert.equal(shortName("Google AX, Hindsight, Paperclip"), "Google AX, Hindsight, Paperclip");
+});
+
+test("no GitHub numbers on a list reel (they'd be the first repo's only)", async () => {
+  let asked = 0;
+  const { deps, calls } = fakeDeps({
+    resolve: async () => ({ resource_name: "A, B, C", resource_links: ["https://github.com/a/a", "https://github.com/b/b", "https://github.com/c/c"], summary: "s", status: "found", worth_it: "yes", verdict: "good", model: "m" }),
+    repoFacts: async () => { asked++; return "⭐ 1k"; },
+  });
+  await handleMessage(reelMsg, deps);
+  assert.equal(asked, 0);
+  assert.doesNotMatch(calls.sent[0].text, /⭐/);
+});
