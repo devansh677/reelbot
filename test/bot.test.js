@@ -436,3 +436,39 @@ test("a creator's links fill the latest DM-only reel saved without a creator nam
   const out = await handleMessage({ from: "creator-igsid", kind: "text", text: "hi", urls: [] }, deps);
   assert.equal(out.action, "ignored");
 });
+
+test("caption not enough: the video is watched and the lookup runs again with what it named", async () => {
+  const asked = [];
+  const { deps, calls } = fakeDeps({
+    creatorOf: async () => null,
+    resolve: async (reel) => {
+      asked.push(reel);
+      return reel.caption.includes("JobPilot")
+        ? { resource_name: "JobPilot", resource_links: ["https://jobpilot.app"], summary: "s", status: "found", model: "m" }
+        : { resource_name: "Job tool", resource_links: [], summary: "s", status: "gated", keyword: "OFFER", model: "m" };
+    },
+    watchReel: async () => ({ creator: "cyborggirll", caption: "Automate your job hunt", names: "JobPilot\njobpilot.app" }),
+  });
+  await handleMessage(reelMsg, deps);
+  assert.equal(asked.length, 2);
+  assert.match(asked[1].caption, /Named in the video[\s\S]*JobPilot/);
+  assert.equal(asked[1].creator, "cyborggirll");
+  assert.match(calls.sent[0].text, /📌 JobPilot/);
+  assert.equal(calls.rows[0].creator, "cyborggirll");
+  assert.equal(calls.rows[0].status, "found");
+});
+
+test("the video is not watched when the caption already found it, or when it names nothing", async () => {
+  let watched = 0;
+  let { deps } = fakeDeps({ watchReel: async () => { watched++; return { names: "X" }; } });
+  await handleMessage(reelMsg, deps);
+  assert.equal(watched, 0);
+
+  let resolves = 0;
+  ({ deps } = fakeDeps({
+    resolve: async () => { resolves++; return { resource_name: "?", resource_links: [], status: "gated", keyword: "K", model: "m" }; },
+    watchReel: async () => ({ names: "" }),
+  }));
+  await handleMessage(reelMsg, deps);
+  assert.equal(resolves, 1);
+});
