@@ -398,3 +398,16 @@ test("failures are written to the Events tab, ordinary lines are not", async () 
     globalThis.fetch = fetchStub;
   }
 });
+
+import { formatReply as fmt, verdictLine } from "../lib/bot.js";
+
+
+test("the worth-it verdict is parsed, shown in the reply and only when given", () => {
+  const a = parseAnswer('{"resource_name":"X","resource_links":["https://github.com/a/x"],"summary":"s","status":"found","worth_it":"Maybe","verdict":"early, 300 stars"}');
+  assert.equal(a.worth_it, "maybe");
+  assert.equal(verdictLine(a), "🤔 Maybe: early, 300 stars");
+  assert.match(fmt(a), /📌 X\ns\n🤔 Maybe: early, 300 stars\n🔗 https:\/\/github.com\/a\/x/);
+  const b = parseAnswer('{"resource_name":"X","resource_links":[],"summary":"s","status":"gated","worth_it":"whatever"}');
+  assert.equal(verdictLine(b), "");
+  assert.doesNotMatch(fmt(b), /Maybe|Worth|skip/);
+});
