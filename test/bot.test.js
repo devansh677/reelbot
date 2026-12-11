@@ -411,3 +411,28 @@ test("the worth-it verdict is parsed, shown in the reply and only when given", (
   assert.equal(verdictLine(b), "");
   assert.doesNotMatch(fmt(b), /Maybe|Worth|skip/);
 });
+
+test("a creator's links fill the latest DM-only reel saved without a creator name", async () => {
+  const today = new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
+  const blankRow = (date) => async (c) => (c === "" ? { rowNumber: 9, row: { resource_name: "AI repo", creator: "", date } } : null);
+
+  let { deps, calls } = fakeDeps({ usernameOf: async () => "okaashish", pendingGated: blankRow(today) });
+  await handleMessage({ from: "creator-igsid", kind: "template", text: "Here it is", urls: ["https://github.com/a/teach"] }, deps);
+  assert.equal(calls.updates[0].n, 9);
+  assert.equal(calls.updates[0].fields.creator, "okaashish");
+  assert.match(calls.sent[0].text, /replied about "AI repo"/);
+
+  // An old blank row is not matched: the links get a row of their own.
+  ({ deps, calls } = fakeDeps({
+    usernameOf: async () => "okaashish", pendingGated: blankRow("2026-01-01"),
+    latestTemplateFrom: async () => ({ title: "Here it is", links: [{ title: "Open", url: "https://github.com/a/teach" }], buttons: [] }),
+  }));
+  await handleMessage({ from: "creator-igsid", kind: "template", text: "", urls: [] }, deps);
+  assert.equal(calls.updates.length, 0);
+  assert.equal(calls.rows.length, 1);
+
+  // Plain text from a stranger never takes this path.
+  ({ deps, calls } = fakeDeps({ usernameOf: async () => "stranger", pendingGated: blankRow(today) }));
+  const out = await handleMessage({ from: "creator-igsid", kind: "text", text: "hi", urls: [] }, deps);
+  assert.equal(out.action, "ignored");
+});
