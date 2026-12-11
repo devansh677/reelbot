@@ -453,7 +453,8 @@ test("caption not enough: the video is watched and the lookup runs again with wh
   assert.equal(asked.length, 2);
   assert.match(asked[1].caption, /Named in the video[\s\S]*JobPilot/);
   assert.equal(asked[1].creator, "cyborggirll");
-  assert.match(calls.sent[0].text, /📌 JobPilot/);
+  assert.match(calls.sent[0].text, /Checking the video/);
+  assert.match(calls.sent[1].text, /📌 JobPilot/);
   assert.equal(calls.rows[0].creator, "cyborggirll");
   assert.equal(calls.rows[0].status, "found");
 });
@@ -471,4 +472,24 @@ test("the video is not watched when the caption already found it, or when it nam
   }));
   await handleMessage(reelMsg, deps);
   assert.equal(resolves, 1);
+});
+
+test("GitHub facts join the verdict line in the reply", async () => {
+  const { deps, calls } = fakeDeps({
+    resolve: async () => ({ resource_name: "Repo", resource_links: ["https://github.com/a/b"], summary: "A tool.", status: "found", worth_it: "yes", verdict: "solid and free", model: "m" }),
+    repoFacts: async () => "⭐ 12k · updated 3d ago",
+  });
+  await handleMessage(reelMsg, deps);
+  assert.match(calls.sent[0].text, /👍 Worth it: solid and free · ⭐ 12k · updated 3d ago/);
+});
+
+test("a found answer that is only a topic guess still gets the video check, and the named one wins", async () => {
+  const { deps, calls } = fakeDeps({
+    resolve: async (reel) => reel.caption.includes("LearnHarness")
+      ? { resource_name: "LearnHarness", resource_links: ["https://github.com/x/learnharness"], summary: "s", status: "found", named: true, model: "m" }
+      : { resource_name: "Popular AI repo", resource_links: ["https://github.com/big/repo"], summary: "s", status: "found", named: false, model: "m" },
+    watchReel: async () => ({ creator: "okaashish", names: "LearnHarness" }),
+  });
+  await handleMessage(reelMsg, deps);
+  assert.match(calls.sent.at(-1).text, /📌 LearnHarness/);
 });

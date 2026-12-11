@@ -1,12 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { reelFromApify, watchVideo } from "../lib/video.js";
+import { reelFromApify, watchVideo, usefulComments } from "../lib/video.js";
+import { githubRepo, repoFacts } from "../lib/links.js";
 
 test("Apify: asks for the one reel, returns video and creator; errors are thrown", async () => {
   let sent;
   const fetchImpl = async (url, init) => { sent = { url, init }; return { ok: true, json: async () => [{ videoUrl: "https://cdn/v.mp4", ownerUsername: "maker", caption: "c", videoDuration: 40 }] }; };
   const r = await reelFromApify("https://www.instagram.com/reel/ABC/", { token: "t", fetchImpl });
-  assert.deepEqual(r, { videoUrl: "https://cdn/v.mp4", creator: "maker", caption: "c", seconds: 40 });
+  assert.deepEqual(r, { videoUrl: "https://cdn/v.mp4", creator: "maker", caption: "c", seconds: 40, comments: "" });
   assert.equal(sent.init.headers.authorization, "Bearer t");
   assert.doesNotMatch(sent.url, /token=/); // the token never goes in the URL
   assert.deepEqual(JSON.parse(sent.init.body).username, ["https://www.instagram.com/reel/ABC/"]);
@@ -25,4 +26,37 @@ test("watchVideo: sends the video to Gemini and reads the names; NONE means noth
   assert.equal(req.config.mediaResolution, "MEDIA_RESOLUTION_LOW");
   assert.equal((await watchVideo("u", { fetchImpl: async () => video, client: client("NONE") })).names, "");
   await assert.rejects(watchVideo("u", { fetchImpl: async () => ({ ok: false, status: 403 }), client: client("x") }), /403/);
+});
+
+test("comments: the creator's own first, then ones with a link; chatter is dropped", () => {
+  const c = usefulComments({
+    ownerUsername: "maker",
+    firstComment: "🔥🔥",
+    latestComments: [
+      { ownerUsername: "fan", text: "OFFER" },
+      { ownerUsername: "helper", text: "it's at jobpilot.app btw" },
+      { ownerUsername: "maker", text: "Link: https://jobpilot.app" },
+    ],
+  });
+  assert.equal(c, "@maker (creator): Link: https://jobpilot.app\n@helper: it's at jobpilot.app btw");
+  assert.equal(usefulComments({}), "");
+});
+
+test("GitHub facts: stars and last update in a few words; non-repo links and failures give null", async () => {
+  assert.equal(githubRepo("https://github.com/a/b-c.git"), "a/b-c");
+  assert.equal(githubRepo("https://github.com/a/b/tree/main"), "a/b");
+  assert.equal(githubRepo("https://github.com/topics/ai"), null);
+  assert.equal(githubRepo("https://gitlab.com/a/b"), null);
+  const now = Date.parse("2026-12-11T00:00:00Z");
+  const gh = (o) => async () => ({ ok: true, json: async () => o });
+  assert.equal(await repoFacts("https://github.com/a/b", { now, fetchImpl: gh({ stargazers_count: 12345, pushed_at: "2026-12-08T00:00:00Z" }) }), "⭐ 12k · updated 3d ago");
+  assert.equal(await repoFacts("https://github.com/a/b", { now, fetchImpl: gh({ stargazers_count: 1520, pushed_at: "2024-01-01T00:00:00Z", archived: true }) }), "⭐ 1.5k · updated 3y ago · archived");
+  assert.equal(await repoFacts("https://github.com/a/b", { fetchImpl: async () => ({ ok: false, status: 403 }) }), null);
+  assert.equal(await repoFacts("https://example.com", {}), null);
+});
+
+test("watchVideo drops filler and bullets from the model's list", async () => {
+  const video = { ok: true, arrayBuffer: async () => new Uint8Array([1]).buffer };
+  const client = { models: { generateContent: async () => ({ text: "Sure, here are the items named in the reel:\n- KIMI\n* ChatGPT\n1. K2.6 Agent Swarm" }) } };
+  assert.equal((await watchVideo("u", { fetchImpl: async () => video, client })).names, "KIMI\nChatGPT\nK2.6 Agent Swarm");
 });
