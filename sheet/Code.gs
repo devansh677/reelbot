@@ -50,6 +50,17 @@ function doPost(e) {
           String(r.row.creator).toLowerCase() === who && String(r.row.status).startsWith("gated"));
         return json({ ok: true, match: hit || null });
       }
+      case "unlocked": {
+        // The same creator and keyword on another reel: the link someone already got.
+        const who = String(body.creator || "").toLowerCase();
+        const kw = String(body.keyword || "").trim().toLowerCase();
+        const hit = who && kw ? rows.slice().reverse().find((r) =>
+          String(r.row.creator).toLowerCase() === who &&
+          String(r.row.keyword).trim().toLowerCase() === kw &&
+          String(r.row.status).startsWith("found") &&
+          String(r.row.resource_link).trim() !== "") : null;
+        return json({ ok: true, match: hit || null });
+      }
       case "append": {
         // Re-checked here, under the lock: two reels handled at once (or a retried
         // webhook) must not both add the same reel or resource.

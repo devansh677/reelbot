@@ -332,18 +332,54 @@ test("plain text with a link from someone with no reel waiting is ignored", asyn
   assert.equal(calls.rows.length, 0);
 });
 
-test("a tap-to-reply button gets a one-tap link to the creator's chat, and nothing is saved", async () => {
+test("a tap-to-reply button is answered for you, and you're told; nothing is saved yet", async () => {
   const { deps, calls } = fakeDeps({
     selfId: SELF,
-    usernameOf: async () => "kitcreator",
+    usernameOf: async () => "tapcreator",
     latestTemplateFrom: async () => ({ title: "Thanks for watching! Tap below and I'll send it.", links: [], buttons: ["Send me the link"] }),
   });
   const out = await handleMessage({ from: CREATOR, kind: "template", urls: [] }, deps);
   assert.equal(out.action, "forwarded");
   assert.equal(out.saved, "nothing");
-  assert.match(calls.sent[0].text, /tap "Send me the link" in their chat/);
-  assert.match(calls.sent[0].text, /https:\/\/ig\.me\/m\/kitcreator/);
+  assert.equal(out.answered, "Send me the link");
+  assert.deepEqual(calls.sent[0], { to: CREATOR, text: "Send me the link" });
+  assert.match(calls.sent[1].text, /I answered "Send me the link" for you/);
+  assert.match(calls.sent[1].text, /https:\/\/ig\.me\/m\/tapcreator/);
   assert.equal(calls.rows.length, 0);
+});
+
+test("the bot answers one creator at most twice an hour (two bots can't loop)", async () => {
+  const { deps, calls } = fakeDeps({
+    selfId: SELF,
+    usernameOf: async () => "loopcreator",
+    latestTemplateFrom: async () => ({ title: "Tap below", links: [], buttons: ["Get it"] }),
+  });
+  for (let i = 0; i < 3; i++) await handleMessage({ from: CREATOR, kind: "template", urls: [] }, deps);
+  assert.equal(calls.sent.filter((m) => m.to === CREATOR).length, 2);
+  assert.match(calls.sent.at(-1).text, /tap "Get it" in their chat/);
+});
+
+test("if answering the creator fails, you get the one-tap link instead", async () => {
+  const { deps, calls } = fakeDeps({
+    selfId: SELF,
+    usernameOf: async () => "failcreator",
+    latestTemplateFrom: async () => ({ title: "Tap below", links: [], buttons: ["Get it"] }),
+    send: async (to, text) => { if (to === CREATOR) throw new Error("not allowed"); calls.sent.push({ to, text }); },
+  });
+  const out = await handleMessage({ from: CREATOR, kind: "template", urls: [] }, deps);
+  assert.equal(out.answered, null);
+  assert.match(calls.sent[0].text, /tap "Get it" in their chat/);
+});
+
+test("'follow me first' is never answered for you: you're told to follow", async () => {
+  const { deps, calls } = fakeDeps({
+    selfId: SELF,
+    usernameOf: async () => "followcreator",
+    latestTemplateFrom: async () => ({ title: "Follow me first, then tap below!", links: [], buttons: ["I followed"] }),
+  });
+  await handleMessage({ from: CREATOR, kind: "template", urls: [] }, deps);
+  assert.equal(calls.sent.filter((m) => m.to === CREATOR).length, 0);
+  assert.match(calls.sent[0].text, /Follow @followcreator, then tap "I followed"/);
 });
 
 test("if the resource account's own chat can't be reached, the forward goes to the main account", async () => {
@@ -535,4 +571,76 @@ test("no own version for a DM-only app or course (only prompts and templates)", 
   });
   await handleMessage(reelMsg, deps);
   assert.equal(made, 0);
+});
+
+
+import { nextStep } from "../lib/bot.js";
+
+test("nextStep: a button, a quoted word or a word in capitals; not a plain word", () => {
+  assert.equal(nextStep("Tap below", ["Send it"]), "Send it");
+  assert.equal(nextStep("Reply YES to get the link"), "YES");
+  assert.equal(nextStep('Type "guide" and it\'s yours'), "guide");
+  assert.equal(nextStep("Reply with LINK"), "LINK");
+  assert.equal(nextStep("I'll reply back soon"), null);
+  assert.equal(nextStep("Thanks for watching!"), null);
+});
+
+const gatedResult = { resource_name: "Secret Guide", resource_links: [], summary: "s", status: "gated", type: "guide", keyword: "GUIDE", model: "m" };
+
+test("a DM-only reel whose keyword was unlocked before gets that link, with no comment step", async () => {
+  let resolves = 0;
+  const { deps, calls } = fakeDeps({
+    resolve: async () => { resolves++; return gatedResult; },
+    unlocked: async (creator, kw) => (creator === "somecreator" && kw === "GUIDE"
+      ? { rowNumber: 7, row: { date: "2026-12-09", resource_name: "Secret Guide", resource_link: "https://guide.example.com", summary: "The guide.", status: "found (via creator DM)" } }
+      : null),
+    watchReel: async () => { throw new Error("should not watch"); },
+  });
+  const out = await handleMessage(reelMsg, deps);
+  assert.equal(out.action, "unlocked");
+  assert.equal(resolves, 1);
+  assert.match(calls.sent[0].text, /🔓 Unlocked before \(2026-12-09\)/);
+  assert.match(calls.sent[0].text, /guide\.example\.com/);
+  assert.doesNotMatch(calls.sent[0].text, /Comment the word/);
+  assert.deepEqual(calls.reelKeys, [{ n: 7, key: "123" }]);
+  assert.equal(calls.rows.length, 0);
+});
+
+test("the unlocked check runs again once the video tells who the creator is", async () => {
+  const asked = [];
+  const { deps, calls } = fakeDeps({
+    creatorOf: async () => null,
+    resolve: async () => gatedResult,
+    watchReel: async () => ({ creator: "vidcreator", names: "", comments: "" }),
+    unlocked: async (creator) => { asked.push(creator); return creator === "vidcreator" ? { rowNumber: 3, row: { date: "2026-12-10", resource_name: "G", resource_link: "https://g.example.com", status: "found" } } : null; },
+  });
+  const out = await handleMessage(reelMsg, deps);
+  assert.deepEqual(asked, ["vidcreator"]);
+  assert.equal(out.action, "unlocked");
+  assert.match(calls.sent.at(-1).text, /g\.example\.com/);
+});
+
+test("a still DM-only reel is looked up again with the creator's bio page", async () => {
+  const captions = [];
+  const { deps, calls } = fakeDeps({
+    resolve: async ({ caption }) => {
+      captions.push(caption);
+      return /link-in-bio/.test(caption)
+        ? { ...gatedResult, status: "found", resource_links: ["https://stan.store/c/guide"], worth_it: "yes", verdict: "ok" }
+        : gatedResult;
+    },
+    creatorPage: async () => "Bio: free stuff\n- Secret Guide (free): https://stan.store/c/guide",
+  });
+  const out = await handleMessage(reelMsg, deps);
+  assert.equal(out.status, "found");
+  assert.equal(captions.length, 2);
+  assert.match(captions[1], /Secret Guide \(free\): https:\/\/stan\.store/);
+  assert.match(calls.sent[0].text, /stan\.store\/c\/guide/);
+});
+
+test("no bio check when the reel was already found", async () => {
+  let asked = 0;
+  const { deps } = fakeDeps({ creatorPage: async () => { asked++; return "x"; } });
+  await handleMessage(reelMsg, deps);
+  assert.equal(asked, 0);
 });

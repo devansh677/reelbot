@@ -68,3 +68,28 @@ test("watchVideo splits the names from the notes", async () => {
   assert.equal(r.names, "");
   assert.match(r.notes, /Score my contacts/);
 });
+
+
+import { pageLinks, profileFromApify } from "../lib/bio.js";
+
+test("pageLinks reads Linktree-style JSON and plain links, without duplicates or assets", () => {
+  const html = `<script id="__NEXT_DATA__">{"links":[{"id":1,"title":"Free AI Guide","url":"https:\\/\\/guide.example.com\\/free?a=1\\u0026b=2"},{"title":"YouTube","url":"https://youtube.com/@x"}]}</script>
+    <a href="https://guide.example.com/free?a=1&amp;b=2">Free AI Guide</a>
+    <a class="x" href="https://shop.example.com/p"><span>Notion <b>Templates</b></span></a>
+    <link href="https://cdn.example.com/a.css"><a href="https://linktr.ee/s/about">About</a>`;
+  assert.deepEqual(pageLinks(html), [
+    { title: "Free AI Guide", url: "https://guide.example.com/free?a=1&b=2" },
+    { title: "YouTube", url: "https://youtube.com/@x" },
+    { title: "Notion Templates", url: "https://shop.example.com/p" },
+  ]);
+});
+
+test("profileFromApify sends the username with the token in a header and returns bio links", async () => {
+  let req;
+  const fetchImpl = async (url, opts) => { req = { url, opts }; return { ok: true, json: async () => [{ biography: "Free AI stuff", externalUrl: "https://linktr.ee/x", externalUrls: [{ url: "https://linktr.ee/x" }, { url: "https://x.dev" }] }] }; };
+  const p = await profileFromApify("someone", { token: "tok", fetchImpl });
+  assert.doesNotMatch(req.url, /tok/);
+  assert.equal(req.opts.headers.authorization, "Bearer tok");
+  assert.deepEqual(JSON.parse(req.opts.body), { usernames: ["someone"] });
+  assert.deepEqual(p, { bio: "Free AI stuff", urls: ["https://linktr.ee/x", "https://x.dev"] });
+});
