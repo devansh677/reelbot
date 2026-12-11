@@ -60,3 +60,11 @@ test("watchVideo drops filler and bullets from the model's list", async () => {
   const client = { models: { generateContent: async () => ({ text: "Sure, here are the items named in the reel:\n- KIMI\n* ChatGPT\n1. K2.6 Agent Swarm" }) } };
   assert.equal((await watchVideo("u", { fetchImpl: async () => video, client })).names, "KIMI\nChatGPT\nK2.6 Agent Swarm");
 });
+
+test("watchVideo splits the names from the notes", async () => {
+  const video = { ok: true, arrayBuffer: async () => new Uint8Array([1]).buffer };
+  const client = { models: { generateContent: async () => ({ text: "NONE\n---\nExport your data, then paste this prompt: \"Score my contacts\"." }) } };
+  const r = await watchVideo("u", { fetchImpl: async () => video, client });
+  assert.equal(r.names, "");
+  assert.match(r.notes, /Score my contacts/);
+});

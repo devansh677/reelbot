@@ -152,7 +152,7 @@ test("a gated reel gives the reel link and the keyword alone on the last line", 
     { resourceHandle: "my_resource_account", permalink: "https://www.instagram.com/reel/abc/" },
   );
   assert.match(text, /^🔒 Pebble Planner\n/);
-  assert.match(text, /open the reel as @my_resource_account/);
+  assert.match(text, /on the reel as @my_resource_account/);
   assert.match(text, /🎬 https:\/\/www\.instagram\.com\/reel\/abc\//);
   assert.equal(text.split("\n").at(-1), "PLAN");
 });
@@ -511,4 +511,28 @@ test("no GitHub numbers on a list reel (they'd be the first repo's only)", async
   await handleMessage(reelMsg, deps);
   assert.equal(asked, 0);
   assert.doesNotMatch(calls.sent[0].text, /⭐/);
+});
+
+test("a DM-only prompt gets our own version from the video as a second message", async () => {
+  let made = 0;
+  const { deps, calls } = fakeDeps({
+    resolve: async () => ({ resource_name: "LinkedIn Profile Prompt", resource_links: [], summary: "s", status: "gated", type: "prompt", keyword: "PROFILE", model: "m" }),
+    watchReel: async () => ({ names: "", notes: "Export LinkedIn data, paste Connections.csv into Claude with a prompt that scores credibility." }),
+    recreate: async () => { made++; return "You are a LinkedIn coach. Using [Connections.csv]…"; },
+  });
+  await handleMessage(reelMsg, deps);
+  assert.equal(made, 1);
+  assert.match(calls.sent.at(-2).text, /PROFILE$/);
+  assert.match(calls.sent.at(-1).text, /✍️ Don't want to wait\?[\s\S]*LinkedIn coach/);
+});
+
+test("no own version for a DM-only app or course (only prompts and templates)", async () => {
+  let made = 0;
+  const { deps } = fakeDeps({
+    resolve: async () => ({ resource_name: "Secret app", resource_links: [], summary: "s", status: "gated", type: "app", keyword: "APP", model: "m" }),
+    watchReel: async () => ({ names: "", notes: "Shows an app." }),
+    recreate: async () => { made++; return "x"; },
+  });
+  await handleMessage(reelMsg, deps);
+  assert.equal(made, 0);
 });
